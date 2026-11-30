@@ -1,0 +1,13 @@
+{
+  "name": "us-stocks-monitor-edge",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-30",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": [
+      "/api/*"
+    ]
+  },
+  "workers_dev": true
+}
