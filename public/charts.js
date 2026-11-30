@@ -20,7 +20,7 @@ function drain(){
 async function loadChart(symbol,rangeName){
  const key=symbol+"/"+rangeName,old=caches.get(key),ttl=rangeName==="1D"?75000:300000;
  if(old&&Date.now()-old.at<ttl)return old.payload;
- const response=await fetch("/api/chart?symbol="+encodeURIComponent(symbol)+"&range="+rangeName,{cache:"no-store"});
+ const response=await fetch(window.stockAPI+"/api/chart?symbol="+encodeURIComponent(symbol)+"&range="+rangeName,{cache:"no-store"});
  if(!response.ok){let msg="HTTP "+response.status;try{msg=(await response.json()).error||msg}catch{}throw Error(msg);}
  const payload=await response.json();
  if(!Array.isArray(payload.points)||payload.points.length<2)throw Error("曲线点数不足");

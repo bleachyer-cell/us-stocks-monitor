@@ -90,6 +90,9 @@ async function getAsia(){
 }
 http.createServer(async(req,res)=>{
   const pathname=new URL(req.url||'/', 'http://localhost').pathname;
+  if(pathname.startsWith('/api/')&&req.headers.origin==='https://us-stocks-monitor-fast.onrender.com'){
+    res.setHeader('Access-Control-Allow-Origin','https://us-stocks-monitor-fast.onrender.com');res.setHeader('Vary','Origin');
+  }
   const json=(status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));};
   if(req.method!=='GET')return json(405,{error:'Method not allowed'});
   if(pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length});

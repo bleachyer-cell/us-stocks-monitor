@@ -29,7 +29,7 @@ function row(q){
  '<div class="pricecol"><div class="price">'+cur+cash(q.price,q.currency)+'</div><div class="stamptext">开盘 '+cur+cash(q.open,q.currency)+' · '+esc(q.currency)+'</div></div>'+
  '<div class="closecol"><div class="pct-label">较昨收</div><div class="pct '+movement(q.vsClose)+'">'+pct(q.vsClose)+'</div></div>'+
  '<div class="opencol"><div class="pct-label">较开盘</div><div class="pct '+movement(q.vsOpen)+'">'+pct(q.vsOpen)+'</div></div>'+
- '<div class="datecol"><div><div class="timestamp">'+esc(q.quoteTime)+'</div><div class="stamptext '+(status?'warn':'')+'">'+(status?"⚠ 本次抓取失败，显示近期缓存":"Google Finance 原始报价时间")+'</div></div><a class="source" href="'+href+'" rel="noopener noreferrer" target="_blank">来源 ↗</a></div></div>';
+ '<div class="datecol"><div><div class="timestamp">'+esc(q.quoteTime)+'</div><div class="stamptext '+(status?'warn':'')+'">'+(status?"⚠ 历史缓存报价，非实时":"Google Finance 原始报价时间")+'</div></div><a class="source" href="'+href+'" rel="noopener noreferrer" target="_blank">来源 ↗</a></div></div>';
 }
 function draw(){
  const filter=$("asia-filter").value,sort=$("asia-sort").value;
@@ -49,17 +49,17 @@ async function load(){
  if(busy)return;
  busy=true;$("asia-refresh").disabled=true;$("asia-state").textContent="亚洲行情更新中";
  try{
-  const rsp=await fetch("/api/asia",{cache:"no-store"});
+  const rsp=await fetch(window.stockAPI+"/api/asia",{cache:"no-store"});
   if(!rsp.ok)throw Error("HTTP "+rsp.status);
   const data=await rsp.json();
   if(!Array.isArray(data.quotes)||data.quotes.length!==12)throw Error("行情数量不完整");
-  quotes=data.quotes;
+  window.stockCache.save('asia',data.quotes);const previous=window.stockCache.stale('asia');quotes=data.quotes.map(q=>q.status==='error'?(previous.find(p=>p.symbol===q.symbol&&p.status!=='error')||q):q);
   draw();
   const failed=quotes.filter(q=>q.status==="error").length;
   const stale=quotes.filter(q=>q.status==="stale").length;
   $("asia-state").textContent=failed||stale?"部分行情暂不可用":"亚洲行情已同步";
   $("asia-status").textContent="共12只，成功 "+(12-failed)+" 只；抓取失败 "+failed+" 只；缓存 "+stale+" 只。各行显示的当地交易所报价时间为准。";
- }catch(e){$("asia-state").textContent="亚洲行情更新失败";$("asia-status").textContent=String(e.message||e);}
+ }catch(e){$("asia-state").textContent="亚洲行情更新失败";quotes=quotes.map(q=>q.status==="error"?q:{...q,status:"stale"});if(quotes.length)draw();$("asia-status").textContent="已有报价仅作历史缓存："+String(e.message||e);}
  finally{busy=false;$("asia-refresh").disabled=false;}
 }
 function schedule(){clearInterval(intervalId);intervalId=setInterval(()=>{if(document.visibilityState!=="hidden")load()},Number($("interval").value)*1000);}
@@ -67,5 +67,6 @@ $("asia-refresh").addEventListener("click",load);
 $("asia-filter").addEventListener("change",draw);
 $("asia-sort").addEventListener("change",draw);
 $("interval").addEventListener("change",schedule);
+const savedAsia=window.stockCache.stale('asia');if(savedAsia.length){quotes=savedAsia;draw();$('asia-status').textContent='已显示本机上次缓存，非实时行情；正在后台刷新。'}
 schedule();load();
 })();
