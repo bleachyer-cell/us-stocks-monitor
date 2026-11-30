@@ -1,0 +1,20 @@
+services:
+  - type: web
+    runtime: static
+    name: us-stocks-monitor-fast
+    repo: https://github.com/bleachyer-cell/us-stocks-monitor
+    branch: main
+    buildCommand: echo Static frontend ready
+    staticPublishPath: public
+    autoDeployTrigger: commit
+    routes:
+      - type: rewrite
+        source: /api/*
+        destination: https://us-stocks-monitor-edge.bleachyer.workers.dev/api/*
+      - type: rewrite
+        source: /badminton-api/*
+        destination: https://badminton-training-cloud.bleachyer.workers.dev/api/*
+    headers:
+      - path: /badminton-api/*
+        name: Cache-Control
+        value: "no-store, private"
