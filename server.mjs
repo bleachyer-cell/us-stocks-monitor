@@ -88,8 +88,48 @@ async function getAsia(){
   })().finally(()=>{asiaWork=null;});
   return asiaWork;
 }
+
+// Fixed-origin backup entry for the owner's training calendar.
+const BADMINTON_ORIGIN='https://badminton-training-cloud.bleachyer.workers.dev';
+const badmintonRoutes=new Map([
+ ['/badminton','/'],['/badminton/','/'],
+ ['/badminton/calendar-export.js','/calendar-export.js'],
+ ['/badminton/api/health','/api/health'],['/badminton/api/state','/api/state']
+]);
+async function badmintonGateway(req,res,pathname){
+ const target=badmintonRoutes.get(pathname),state=target==='/api/state';
+ const reply=(status,error)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify({error}))};
+ if(!target)return reply(404,'Not found');
+ if(req.method!=='GET'&&!(state&&req.method==='PUT'))return reply(405,'Method not allowed');
+ if(req.method==='PUT'&&req.headers.origin&&req.headers.origin!=='https://us-stocks-monitor.onrender.com')return reply(403,'Forbidden origin');
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),25000);
+ try{
+  const headers={'accept':state?'application/json':'*/*'};
+  if(state&&req.headers.authorization)headers.authorization=req.headers.authorization;
+  let body;
+  if(req.method==='PUT'){
+   headers['content-type']='application/json';
+   if(Number(req.headers['content-length']||0)>1100000)return reply(413,'数据过大');
+   const chunks=[];let bytes=0;
+   for await(const chunk of req){bytes+=chunk.length;if(bytes>1100000)return reply(413,'数据过大');chunks.push(chunk)}
+   body=Buffer.concat(chunks);
+  }
+  const upstream=await fetch(BADMINTON_ORIGIN+target,{method:req.method,headers,body,redirect:'error',signal:controller.signal,cache:'no-store'});
+  const out={'content-type':upstream.headers.get('content-type')||'application/octet-stream','cache-control':'no-store, private','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
+  if(target==='/'){
+   const html=await upstream.text();
+   const rewritten=html.replace(/(['"])\/api\/state\1/g,(_,q)=>q+'/badminton/api/state'+q).replace(/(['"])\/calendar-export\.js/g,(_,q)=>q+'/badminton/calendar-export.js');
+   res.writeHead(upstream.status,out);res.end(rewritten);
+  }else{
+   const bytes=Buffer.from(await upstream.arrayBuffer());res.writeHead(upstream.status,out);res.end(bytes);
+  }
+ }catch{if(!res.headersSent)reply(502,'训练日历云端暂时无法连接，请稍后重试');else res.end()}
+ finally{clearTimeout(timer)}
+}
+
 http.createServer(async(req,res)=>{
   const pathname=new URL(req.url||'/', 'http://localhost').pathname;
+  if(pathname==='/badminton'||pathname.startsWith('/badminton/'))return badmintonGateway(req,res,pathname);
   if(pathname.startsWith('/api/')&&req.headers.origin==='https://us-stocks-monitor-fast.onrender.com'){
     res.setHeader('Access-Control-Allow-Origin','https://us-stocks-monitor-fast.onrender.com');res.setHeader('Vary','Origin');
   }
