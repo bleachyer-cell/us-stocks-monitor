@@ -1,0 +1,19 @@
+services:
+  - type: web
+    runtime: static
+    name: badminton-fast
+    branch: badminton-render
+    buildCommand: mkdir -p badminton-dist/instant-calendar && cp public/instant-calendar/index.html badminton-dist/index.html && cp public/instant-calendar/index.html public/instant-calendar/calendar-export.js badminton-dist/instant-calendar/
+    staticPublishPath: badminton-dist
+    autoDeployTrigger: commit
+    routes:
+      - type: rewrite
+        source: /badminton-api/*
+        destination: https://badminton-training-cloud.bleachyer.workers.dev/api/*
+    headers:
+      - path: /*
+        name: Referrer-Policy
+        value: no-referrer
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
