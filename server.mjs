@@ -130,8 +130,8 @@ async function badmintonGateway(req,res,pathname){
 http.createServer(async(req,res)=>{
   const pathname=new URL(req.url||'/', 'http://localhost').pathname;
   if(pathname==='/badminton'||pathname.startsWith('/badminton/'))return badmintonGateway(req,res,pathname);
-  if(pathname.startsWith('/api/')&&req.headers.origin==='https://us-stocks-monitor-fast.onrender.com'){
-    res.setHeader('Access-Control-Allow-Origin','https://us-stocks-monitor-fast.onrender.com');res.setHeader('Vary','Origin');
+  if(pathname.startsWith('/api/')&&['https://us-stocks-monitor-fast.onrender.com','https://stock-quotes-fast.onrender.com'].includes(req.headers.origin)){
+    res.setHeader('Access-Control-Allow-Origin',req.headers.origin);res.setHeader('Vary','Origin');
   }
   const json=(status,data)=>{res.writeHead(status,{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'});res.end(JSON.stringify(data));};
   if(req.method!=='GET')return json(405,{error:'Method not allowed'});
