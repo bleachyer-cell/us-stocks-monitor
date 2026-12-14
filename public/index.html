@@ -109,7 +109,7 @@ h1{font-size:22px;line-height:1.3;margin:3px 0 0;letter-spacing:-.035em}
 <footer class="footer"><span>Built for your portfolio · Google Finance</span><span id="last">尚未刷新</span></footer>
 </main>
 <script>
-window.stockAPI=location.hostname==='us-stocks-monitor-fast.onrender.com'?'https://us-stocks-monitor.onrender.com':'';
+window.stockAPI='';
 window.stockCache={
  read(key){try{const x=JSON.parse(localStorage.getItem('stocks-snapshot-v2-'+key)||'null');if(!x||!Array.isArray(x.quotes)||!Number.isFinite(x.at))return null;return x;}catch{return null;}},
  save(key,quotes){try{const old=this.read(key),now=Date.now();const good=quotes.map(q=>q.status==='ok'?q:(old?.quotes.find(p=>p.symbol===q.symbol&&p.status!=='error')||q));if(good.some(q=>q.status!=='error'))localStorage.setItem('stocks-snapshot-v2-'+key,JSON.stringify({at:now,quotes:good}));}catch{}},
