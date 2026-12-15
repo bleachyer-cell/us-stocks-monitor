@@ -17,10 +17,11 @@ const json=(v,status=200)=>new Response(JSON.stringify(v),{status,headers});
 async function readOkx(env,path){
  if(!Object.values(paths).includes(path))throw Error('Request denied');
  if(!['OKX_API_KEY','OKX_SECRET_KEY','OKX_PASSPHRASE'].every(k=>typeof env[k]==='string'&&env[k]))throw Error('OKX secrets not configured');
- const host=env.OKX_API_HOST||'https://www.okx.com';
- if(!['https://www.okx.com','https://app.okx.com','https://us.okx.com','https://eea.okx.com','https://my.okx.com'].includes(host))throw Error('Unsupported OKX regional host');
+ const host=env.OKX_API_HOST||'https://openapi.okx.com';
+ if(!['https://openapi.okx.com','https://www.okx.com','https://us.okx.com','https://eea.okx.com','https://tr.okx.com'].includes(host))throw Error('Unsupported OKX regional host');
  const timestamp=new Date().toISOString(),key=await crypto.subtle.importKey('raw',enc.encode(env.OKX_SECRET_KEY),{name:'HMAC',hash:'SHA-256'},false,['sign']),sig=new Uint8Array(await crypto.subtle.sign('HMAC',key,enc.encode(timestamp+'GET'+path)));
- let r;try{r=await fetch(host+path,{method:'GET',redirect:'error',signal:AbortSignal.timeout(12000),cache:'no-store',headers:{'OK-ACCESS-KEY':env.OKX_API_KEY,'OK-ACCESS-SIGN':btoa(String.fromCharCode(...sig)),'OK-ACCESS-TIMESTAMP':timestamp,'OK-ACCESS-PASSPHRASE':env.OKX_PASSPHRASE,Accept:'application/json'}});}catch{throw Error('OKX network request failed');}
+ let r;try{r=await fetch(host+path,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000),cache:'no-store',headers:{'OK-ACCESS-KEY':env.OKX_API_KEY,'OK-ACCESS-SIGN':btoa(String.fromCharCode(...sig)),'OK-ACCESS-TIMESTAMP':timestamp,'OK-ACCESS-PASSPHRASE':env.OKX_PASSPHRASE,Accept:'application/json'}});}catch(e){const m=String(e?.message||'');const reason=/redirect/i.test(m)?'redirect-mode':/cache/i.test(m)?'cache-mode':/timeout|aborted/i.test(m)?'timeout':/dns|resolve/i.test(m)?'dns':/tls|certificate/i.test(m)?'tls':'transport';throw Error('OKX network request failed '+reason);}
+ if(r.status>=300&&r.status<400)throw Error('OKX redirect refused');
  if(!r.ok)throw Error('OKX HTTP '+r.status);const d=await r.json();if(String(d.code)!=='0')throw Error('OKX API error '+String(d.code).replace(/[^0-9]/g,'').slice(0,10));if(!Array.isArray(d.data))throw Error('Unexpected OKX response');
  return {source:'OKX read-only account API',retrievedAt:new Date().toISOString(),data:selectData(d.data)};
 }
@@ -40,7 +41,7 @@ const apiHandler = {async fetch(req,env,ctx){
  case 'tools/list':result={tools:Object.entries(descriptions).map(([name,description])=>({name,description,inputSchema:{type:'object',properties:{},additionalProperties:false},annotations:{readOnlyHint:true,destructiveHint:false,idempotentHint:true,openWorldHint:true}}))};break;
  case 'tools/call':{
  const name=msg.params?.name,args=msg.params?.arguments??{};if(!Object.hasOwn(paths,name)||!args||typeof args!=='object'||Array.isArray(args)||Object.keys(args).length)return rpcError(id,-32602,'Unknown read-only tool or invalid arguments');
- try{result={content:[{type:'text',text:JSON.stringify(await readOkx(env,paths[name]))}]};}catch(e){const message=String(e?.message||'');result={isError:true,content:[{type:'text',text:/^(OKX (secrets not configured|network request failed|HTTP \d{3}|API error \d{0,10})|Unsupported OKX regional host|Unexpected OKX response)$/.test(message)?message:'Read request failed'}]};}break;}
+ try{result={content:[{type:'text',text:JSON.stringify(await readOkx(env,paths[name]))}]};}catch(e){const message=String(e?.message||'');result={isError:true,content:[{type:'text',text:/^(OKX (secrets not configured|network request failed (?:redirect-mode|cache-mode|timeout|dns|tls|transport)|redirect refused|HTTP \d{3}|API error \d{0,10})|Unsupported OKX regional host|Unexpected OKX response)$/.test(message)?message:'Read request failed'}]};}break;}
  default:return rpcError(id,-32601,'Method not found');
  }
  return json({jsonrpc:'2.0',id,result});
