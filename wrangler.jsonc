@@ -10,5 +10,10 @@
   },
   "compatibility_flags": [
     "global_fetch_strictly_public"
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "OAUTH_KV"
+    }
   ]
 }
