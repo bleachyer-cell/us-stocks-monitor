@@ -7,9 +7,9 @@ const paths=Object.freeze({
  get_funding_balance:'/api/v5/asset/balances',
  get_position_history:'/api/v5/account/positions-history?limit=30',
  get_risk:'/api/v5/account/account-position-risk',
- get_recent_fills:'/api/v5/trade/fills-history?limit=30'
+ get_recent_fills:'/api/v5/trade/fills-history?instType=SWAP&limit=30'
 });
-const descriptions={get_balance:'Trading account equity, available balances and margin',get_positions:'Open positions, leverage, mark/entry prices, liquidation price and unrealized P&L',get_funding_balance:'Funding account balances',get_position_history:'Up to 30 recent closed position records',get_risk:'Account and position risk',get_recent_fills:'Up to 30 recent fills'};
+const descriptions={get_balance:'Trading account equity, available balances and margin',get_positions:'Open positions, leverage, mark/entry prices, liquidation price and unrealized P&L',get_funding_balance:'Funding account balances',get_position_history:'Up to 30 recent closed position records',get_risk:'Account and position risk',get_recent_fills:'Up to 30 recent perpetual swap fills in the past 3 months'};
 const allowedFields=new Set('uTime cTime ts instType instId mgnMode posSide pos posCcy availPos avgPx markPx last liqPx lever upl uplRatio realizedPnl pnl pnlRatio fee fundingFee liqPenalty margin imr mmr mgnRatio notionalUsd deltaUsd totalEq adjEq isoEq availEq ordFroz eq eqUsd cashBal availBal frozenBal ccy bal disEqUsd stgyEq uplLiab liab borrowFroz interest twap spotInUseAmt spotIsoBal maxSpotInUseAmt spotCopyTradingEq spotBal spotUpl spotUplRatio spotAvgPx details balData posData closeAvgPx openAvgPx openMaxPos closeTotalPos closePnl closePnlRatio tradeId fillPx fillSz fillPnl fillFee fillFeeCcy side execType billId feeCcy fillTime'.split(' '));
 function selectData(x){if(Array.isArray(x))return x.map(selectData);if(x&&typeof x==='object')return Object.fromEntries(Object.entries(x).filter(([k])=>allowedFields.has(k)).map(([k,v])=>[k,selectData(v)]));return x;}
 const headers={'content-type':'application/json; charset=utf-8','cache-control':'no-store, private','x-content-type-options':'nosniff','referrer-policy':'no-referrer'};
