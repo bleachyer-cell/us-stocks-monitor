@@ -74,11 +74,14 @@ const defaultHandler={async fetch(req,env){
    const a=await oauth.parseAuthRequest(req);
    if(!trusted(a,env))return page('Unapproved authorization request',403);
    const consent=await oauth.beginConsent(a);
-   const hd=new Headers(consent.headers);hd.set('content-type','text/html; charset=utf-8');hd.set('cache-control','no-store');hd.set('referrer-policy','no-referrer');hd.set('content-security-policy',"default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");hd.set('x-frame-options','DENY');
+   const hd=new Headers(consent.headers);hd.set('content-type','text/html; charset=utf-8');hd.set('cache-control','no-store');hd.set('referrer-policy','same-origin');hd.set('content-security-policy',"default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");hd.set('x-frame-options','DENY');
    return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OKX 观测者授权</title><h1>OKX 观测者</h1><p>仅在你刚从 ChatGPT 发起连接时继续。授权 ChatGPT 读取欧易账户数据，不能交易或提现。授权回调域名：chatgpt.com。</p><form method="post" action="/authorize"><input type="hidden" name="handle" value="'+esc(consent.handle)+'"><label>独立观测者授权密码 <input type="password" name="owner_secret" required maxlength="256" autocomplete="off"></label><p>不要输入欧易登录密码或 API 密钥。</p><button name="decision" value="approve">确认只读授权</button><button name="decision" value="deny" formnovalidate>拒绝</button></form></html>',{headers:hd});
   }
   if(req.method==='POST'){
-   if(req.headers.get('Origin')!==BASE)return page('Forbidden origin',403);
+   const origin=req.headers.get('Origin'), site=req.headers.get('Sec-Fetch-Site');
+   // Some browsers serialize the origin as null for a same-origin form with restrictive referrer policy.
+   // Only accept that fallback with browser-supplied same-origin fetch metadata; consent remains cookie-bound.
+   if((origin!==BASE && !((origin===null||origin==='null')&&site==='same-origin')) || (site && site!=='same-origin'))return page('Forbidden origin',403);
    if(!req.headers.get('content-type')?.startsWith('application/x-www-form-urlencoded'))return page('Unsupported form',415);
    const raw=await req.text();if(raw.length>8192)return page('Request too large',413);
    const f=new URLSearchParams(raw),handle=f.get('handle');
