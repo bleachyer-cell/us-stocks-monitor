@@ -67,14 +67,17 @@ const defaultHandler={async fetch(req,env){
  if(u.pathname!=='/authorize')return page('Not found',404);
  if(!configured(env))return page('Authorization is not configured',503);
  const oauth=env.OAUTH_PROVIDER;
+ let stage='request';
  try{
   if(req.method==='GET'){
    const allowed=env.CHATGPT_CLIENT_ID||DEFAULT_CLIENT;
    if(u.searchParams.get('client_id')!==allowed)return page('Unapproved OAuth client',403);
+   stage='request-validation';
    const a=await oauth.parseAuthRequest(req);
    if(!trusted(a,env))return page('Unapproved authorization request',403);
+   stage='consent-start';
    const consent=await oauth.beginConsent(a);
-   const hd=new Headers(consent.headers);hd.set('content-type','text/html; charset=utf-8');hd.set('cache-control','no-store');hd.set('referrer-policy','same-origin');hd.set('content-security-policy',"default-src 'none'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");hd.set('x-frame-options','DENY');
+   const hd=new Headers(consent.headers);hd.set('content-type','text/html; charset=utf-8');hd.set('cache-control','no-store');hd.set('referrer-policy','same-origin');hd.set('content-security-policy',"default-src 'none'; frame-ancestors 'none'; form-action 'self' https://chatgpt.com; base-uri 'none'");hd.set('x-frame-options','DENY');
    return new Response('<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>OKX 观测者授权</title><h1>OKX 观测者</h1><p>仅在你刚从 ChatGPT 发起连接时继续。授权 ChatGPT 读取欧易账户数据，不能交易或提现。授权回调域名：chatgpt.com。</p><form method="post" action="/authorize"><input type="hidden" name="handle" value="'+esc(consent.handle)+'"><label>独立观测者授权密码 <input type="password" name="owner_secret" required maxlength="256" autocomplete="off"></label><p>不要输入欧易登录密码或 API 密钥。</p><button name="decision" value="approve">确认只读授权</button><button name="decision" value="deny" formnovalidate>拒绝</button></form></html>',{headers:hd});
   }
   if(req.method==='POST'){
@@ -86,17 +89,25 @@ const defaultHandler={async fetch(req,env){
    const raw=await req.text();if(raw.length>8192)return page('Request too large',413);
    const f=new URLSearchParams(raw),handle=f.get('handle');
    if(!handle||handle.length>1024)return page('Invalid authorization',400);
-   if(f.get('decision')==='deny'){const denied=await oauth.denyConsent(req,handle);return new Response(null,{status:302,headers:denied.headers});}
+   if(f.get('decision')==='deny'){const denied=await oauth.denyConsent(req,handle);return new Response(null,{status:303,headers:denied.headers});}
    const supplied=f.get('owner_secret')||'';
    if(f.get('decision')!=='approve'||supplied.length<32||supplied.length>256||!equal(await digest('okx-observer-owner-v1:'+supplied),await ownerProof(env)))return page('Authorization denied. Restart the connection in ChatGPT.',403);
+   stage='consent-validation';
    const approved=await oauth.approveConsent(req,handle,{scope:[SCOPE]});
    if(!trusted(approved.request,env))return page('Unapproved client',403);
+   stage='code-issuance';
    const result=await oauth.completeAuthorization({request:approved.request,userId:'owner',metadata:{label:'OKX read only'},scope:[SCOPE],props:{ownerProof:await ownerProof(env)},revokeExistingGrants:true});
-   const hd=new Headers(approved.headers);hd.set('location',result.redirectTo);hd.set('cache-control','no-store');hd.set('referrer-policy','no-referrer');
-   return new Response(null,{status:302,headers:hd});
+   stage='callback';
+   const target=new URL(result.redirectTo);
+   if(target.origin!=='https://chatgpt.com'||target.pathname!==new URL(approved.request.redirectUri).pathname)return page('Unapproved callback',403);
+   const hd=new Headers(approved.headers);hd.set('location',target.toString());hd.set('cache-control','no-store');hd.set('referrer-policy','no-referrer');
+   return new Response(null,{status:303,headers:hd});
   }
   return page('Method not allowed',405);
- }catch{return page('Authorization failed. Restart the connection in ChatGPT.',400);}
+ }catch(e){const description=typeof e?.description==='string'?e.description:'';
+ const consentIssue=description.includes('not started in this browser')?'browser-binding':description.includes('expired or was already used')?'expired-or-used':description.includes('different browser session')?'browser-binding':'failed';
+ return page('Authorization failed ['+stage+'/'+(stage==='consent-validation'?consentIssue:'failed')+']. Restart the connection in ChatGPT.',400);
+ }
 }};
 const provider=new OAuthProvider({apiRoute:RESOURCE,apiHandler,defaultHandler,authorizeEndpoint:BASE+'/authorize',tokenEndpoint:BASE+'/oauth/token',scopesSupported:[SCOPE],requiredScopes:[SCOPE],resourceMetadata:{resource:RESOURCE,authorization_servers:[BASE],bearer_methods_supported:['header'],resource_name:'OKX Observer'},clientIdMetadataDocumentEnabled:true,accessTokenTTL:900,refreshTokenTTL:2592000,onError:()=>{}});
 export default {async fetch(req,env,ctx){
