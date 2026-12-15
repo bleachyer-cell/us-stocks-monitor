@@ -1,11 +1,14 @@
 {
   "name": "okx-observer",
   "main": "worker.mjs",
-  "compatibility_date": "2026-11-30",
+  "compatibility_date": "2026-12-15",
   "workers_dev": true,
   "preview_urls": false,
   "keep_vars": true,
   "observability": {
     "enabled": false
-  }
+  },
+  "compatibility_flags": [
+    "global_fetch_strictly_public"
+  ]
 }
