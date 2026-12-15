@@ -27,7 +27,7 @@ async function readOkx(env,path){
 const rpcError=(id,code,message)=>json({jsonrpc:'2.0',id:id??null,error:{code,message}});
 const apiHandler = {async fetch(req,env,ctx){
  const u=new URL(req.url);if(u.pathname!=='/mcp')return json({error:'Not found'},404);
- if(!env.OWNER_AUTH_SECRET || !ctx?.props?.ownerProof || !equal(ctx.props.ownerProof,await ownerProof(env)))return unauthorized();
+ if(!configured(env) || !ctx?.auth?.scope?.includes(SCOPE) || !ctx?.props?.ownerProof || !equal(ctx.props.ownerProof,await ownerProof(env)))return unauthorized();
  if(req.method!=='POST')return new Response(null,{status:405,headers:{...headers,allow:'POST'}});
  const origin=req.headers.get('Origin');if(origin&&origin!==u.origin&&origin!=='https://chatgpt.com'&&origin!=='https://chat.openai.com')return json({error:'Forbidden origin'},403);
  let msg;try{const body=await req.text();if(body.length>65536)return json({error:'Request too large'},413);msg=JSON.parse(body);}catch{return rpcError(null,-32700,'Parse error');}
@@ -95,7 +95,7 @@ const defaultHandler={async fetch(req,env){
   return page('Method not allowed',405);
  }catch{return page('Authorization failed. Restart the connection in ChatGPT.',400);}
 }};
-const provider=new OAuthProvider({apiRoute:RESOURCE,apiHandler,defaultHandler,authorizeEndpoint:BASE+'/authorize',tokenEndpoint:BASE+'/oauth/token',scopesSupported:[SCOPE],requiredScopes:[SCOPE],resourceMetadata:{resource:RESOURCE,authorization_servers:[BASE],scopes_supported:[SCOPE],bearer_methods_supported:['header'],resource_name:'OKX Observer'},clientIdMetadataDocumentEnabled:true,allowImplicitFlow:false,allowPlainPKCE:false,accessTokenTTL:900,refreshTokenTTL:2592000,onError:()=>{}});
+const provider=new OAuthProvider({apiRoute:RESOURCE,apiHandler,defaultHandler,authorizeEndpoint:BASE+'/authorize',tokenEndpoint:BASE+'/oauth/token',scopesSupported:[SCOPE],requiredScopes:[SCOPE],resourceMetadata:{resource:RESOURCE,authorization_servers:[BASE],bearer_methods_supported:['header'],resource_name:'OKX Observer'},clientIdMetadataDocumentEnabled:true,accessTokenTTL:900,refreshTokenTTL:2592000,onError:()=>{}});
 export default {async fetch(req,env,ctx){
  const u=new URL(req.url);
  if(u.origin!==BASE)return page('Not found',404);
