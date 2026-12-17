@@ -158,9 +158,9 @@ const money=v=>Number(v).toLocaleString('en-US',{minimumFractionDigits:2,maximum
 const sign=v=>(v>=0?'+':'')+Number(v).toFixed(2)+'%';
 const cls=v=>v>0?'positive':v<0?'negative':'neutral';
 const display=q=>{
-  if(q.status==='error')return '<div class="stock"><div class="namecol"><div class="symbol">'+htmlsafe(q.symbol)+'</div><div class="stockname">'+htmlsafe(q.name)+'</div></div><div class="pricecol"><div class="error">获取失败</div></div><div class="closecol"><span class="pct-label">较昨收</span><span class="error">数据未验证</span></div><div class="opencol"><span class="pct-label">较开盘</span><span class="error">数据未验证</span></div><div class="datecol"><span class="timestamp">'+htmlsafe(q.error)+'</span><a class="source" target="_blank" rel="noopener noreferrer" href="'+htmlsafe(q.source)+'">Google Finance ↗</a></div></div>';
+  if(q.status==='error')return '<div class="stock" data-symbol="'+htmlsafe(q.symbol)+'" data-exchange="'+htmlsafe(q.exchange)+'"><div class="namecol"><div class="symbol">'+htmlsafe(q.symbol)+'</div><div class="stockname">'+htmlsafe(q.name)+'</div></div><div class="pricecol"><div class="error">获取失败</div></div><div class="closecol"><span class="pct-label">较昨收</span><span class="error">数据未验证</span></div><div class="opencol"><span class="pct-label">较开盘</span><span class="error">数据未验证</span></div><div class="datecol"><span class="timestamp">'+htmlsafe(q.error)+'</span><a class="source" target="_blank" rel="noopener noreferrer" href="'+htmlsafe(q.source)+'">Google Finance ↗</a></div></div>';
   const warn=q.status==='stale';
-  return '<div class="stock"><div class="namecol"><div class="symbol">'+htmlsafe(q.symbol)+'</div><div class="stockname">'+htmlsafe(q.name)+' · '+htmlsafe(q.sector)+'</div></div>'+
+  return '<div class="stock" data-symbol="'+htmlsafe(q.symbol)+'" data-exchange="'+htmlsafe(q.exchange)+'"><div class="namecol"><div class="symbol">'+htmlsafe(q.symbol)+'</div><div class="stockname">'+htmlsafe(q.name)+' · '+htmlsafe(q.sector)+'</div></div>'+
   '<div class="pricecol"><div class="price">$'+money(q.price)+'</div><div class="stamptext">当日开盘 $'+money(q.open)+'</div></div>'+
   '<div class="closecol"><div class="pct-label">较昨收</div><div class="pct '+cls(q.vsClose)+'">'+sign(q.vsClose)+'</div></div>'+
   '<div class="opencol"><div class="pct-label">较开盘</div><div class="pct '+cls(q.vsOpen)+'">'+sign(q.vsOpen)+'</div></div>'+
@@ -202,6 +202,6 @@ $('rows').innerHTML=Array.from({length:8},(_,i)=>'<div class="stock"><div class=
 const savedUS=window.stockCache.stale('us');if(savedUS.length){records=savedUS;draw();$('status').textContent='已显示本机上次缓存，非实时行情；正在后台刷新。'}
 schedule();load();
 </script>
-<script src="/asia.js?v=quote-source-2"></script>
-<script src="/charts.js"></script>
+<script src="/asia.js?v=chart-id-3"></script>
+<script src="/charts.js?v=chart-id-3"></script>
 </body></html>
