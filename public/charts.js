@@ -64,11 +64,21 @@ function instrument(root){
  if(!root)return;
  for(const stock of root.querySelectorAll(".stock")){
   if(stock.querySelector(".chart-mini"))continue;
-  const a=stock.querySelector("a.source[href*='/finance/quote/']");
+  // Quote-provider links are not a reliable instrument identifier.
+  const instrumentMap={TSM:"NYSE",AMD:"NASDAQ",NVDA:"NASDAQ",QQQ:"NASDAQ",MU:"NASDAQ",KO:"NYSE",JNJ:"NYSE",LLY:"NYSE","000660":"KRX","005930":"KRX","042700":"KRX","285A":"TYO","8035":"TYO","6857":"TYO","2330":"TPE","3711":"TPE","2317":"TPE","002371":"SHE","0981":"HKG","301308":"SHE"};
+  const a=stock.querySelector("a.source");
   if(!a)continue;
-  const href=a.getAttribute("href")||"",m=href.match(/\/finance\/quote\/([^/:?]+):([^/?]+)/);
-  if(!m)continue;
-  const symbol=decodeURIComponent(m[1]),exchange=decodeURIComponent(m[2]);
+  let symbol=stock.dataset.symbol||"",exchange=stock.dataset.exchange||"";
+  if(!symbol||!exchange){
+    try{
+      const url=new URL(a.getAttribute("href")||"",location.href);
+      const google=url.pathname.match(/^\/finance\/quote\/([^/:]+):([^/]+)/);
+      const yahoo=url.pathname.match(/^\/quote\/([^/]+)/);
+      if(google){symbol=decodeURIComponent(google[1]);exchange=decodeURIComponent(google[2]);}
+      else if(yahoo){symbol=decodeURIComponent(yahoo[1]).replace(/\.(KS|T|TW|SZ|HK)$/,"");exchange=instrumentMap[symbol]||"";}
+    }catch{}
+  }
+  if(!Object.prototype.hasOwnProperty.call(instrumentMap,symbol)||instrumentMap[symbol]!==exchange)continue;
   const mini=document.createElement("div");
   mini.className="chart-mini";mini.dataset.symbol=symbol;mini.dataset.exchange=exchange;
   const title=document.createElement("div");title.className="chart-mini-label";
