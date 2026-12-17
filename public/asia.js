@@ -18,14 +18,14 @@ let quotes=[],busy=false,intervalId;
 function row(q){
  const nam='<div class="namecol"><div class="symbol">'+esc(q.name)+'<span class="region-chip">'+esc(q.region)+'</span></div><div class="stockname">'+esc(q.symbol+":"+q.exchange)+" · 对应 "+esc(linkage[q.symbol]||q.sector||"")+"</div></div>";
  const href=esc(q.source||"#");
- if(q.status==="error")return '<div class="stock">'+nam+
+ if(q.status==="error")return '<div class="stock" data-symbol="'+esc(q.symbol)+'" data-exchange="'+esc(q.exchange)+'">'+nam+
  '<div class="pricecol"><span class="error">获取失败</span></div>'+
  '<div class="closecol"><span class="pct-label">较昨收</span><span class="error">报价未验证</span></div>'+
  '<div class="opencol"><span class="pct-label">较开盘</span><span class="error">报价未验证</span></div>'+
  '<div class="datecol"><span class="timestamp">'+esc(q.error||"获取失败")+'</span><a class="source" target="_blank" rel="noopener noreferrer" href="'+href+'">Google Finance ↗</a></div></div>';
  const cur=currencySigns[q.currency]||esc(q.currency||"");
  const status=q.status==="stale";
- return '<div class="stock">'+nam+
+ return '<div class="stock" data-symbol="'+esc(q.symbol)+'" data-exchange="'+esc(q.exchange)+'">'+nam+
  '<div class="pricecol"><div class="price">'+cur+cash(q.price,q.currency)+'</div><div class="stamptext">开盘 '+cur+cash(q.open,q.currency)+' · '+esc(q.currency)+'</div></div>'+
  '<div class="closecol"><div class="pct-label">较昨收</div><div class="pct '+movement(q.vsClose)+'">'+pct(q.vsClose)+'</div></div>'+
  '<div class="opencol"><div class="pct-label">较开盘</div><div class="pct '+movement(q.vsOpen)+'">'+pct(q.vsOpen)+'</div></div>'+
