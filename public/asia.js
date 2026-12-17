@@ -29,7 +29,7 @@ function row(q){
  '<div class="pricecol"><div class="price">'+cur+cash(q.price,q.currency)+'</div><div class="stamptext">开盘 '+cur+cash(q.open,q.currency)+' · '+esc(q.currency)+'</div></div>'+
  '<div class="closecol"><div class="pct-label">较昨收</div><div class="pct '+movement(q.vsClose)+'">'+pct(q.vsClose)+'</div></div>'+
  '<div class="opencol"><div class="pct-label">较开盘</div><div class="pct '+movement(q.vsOpen)+'">'+pct(q.vsOpen)+'</div></div>'+
- '<div class="datecol"><div><div class="timestamp">'+esc(q.quoteTime)+'</div><div class="stamptext '+(status?'warn':'')+'">'+(status?esc(window.stockCacheLabel(q)):"Google Finance 原始报价时间")+'</div></div><a class="source" href="'+href+'" rel="noopener noreferrer" target="_blank">来源 ↗</a></div></div>';
+ '<div class="datecol"><div><div class="timestamp">'+esc(q.quoteTime)+'</div><div class="stamptext '+(status?'warn':'')+'">'+(status?esc(window.stockCacheLabel(q)):esc((q.provider||"Google Finance")+" · 当地报价时间"))+'</div></div><a class="source" href="'+href+'" rel="noopener noreferrer" target="_blank">来源 ↗</a></div></div>';
 }
 function draw(){
  const filter=$("asia-filter").value,sort=$("asia-sort").value;
