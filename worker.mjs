@@ -125,4 +125,20 @@ async function getAsia(){
   return asiaWork;
 }
 
-export default {async fetch(req,env,ctx){const u=new URL(req.url);const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});if(!u.pathname.startsWith('/api/'))return json(404,{error:'Not found'});if(req.method!=='GET')return json(405,{error:'Method not allowed'});if(u.pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length,platform:'cloudflare-workers',quoteVersion:'dual-source-v2'});try{if(u.pathname==='/api/quotes')return json(200,await getAll());if(u.pathname==='/api/asia')return json(200,await getAsia());if(u.pathname==='/api/chart'){const symbol=u.searchParams.get('symbol'),range=u.searchParams.get('range')||'1D';const stock=[...stocks,...asiaStocks].find(x=>x[0]===symbol);if(!stock||!['1D','1M'].includes(range))return json(400,{error:'Unsupported symbol or range'});return json(200,await fetchHistory(stock[0],stock[2],range));}return json(404,{error:'Not found'});}catch(e){return json(503,{error:String(e.message||e)});}}};
+
+async function diagnoseGoogle(){
+  const stock=stocks.find(s=>s[0]==='NVDA'),base=quoteUrl(stock);
+  const variants=[['current',base],['locale',base+'&gl=us'],['legacy',base+'&gl=us&window=1D'],['google finance host','https://finance.google.com/finance/quote/NVDA:NASDAQ?hl=en']];
+  return await Promise.all(variants.map(async ([variant,url])=>{
+    try{
+      const r=await fetch(url,{headers:{...quoteHeaders,'Cookie':'CONSENT=YES+'},signal:AbortSignal.timeout(6000)});
+      const h=await r.text(),title=plain(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'').slice(0,150);
+      let parsed,error;
+      try{parsed=parseQuote(h,stock);}catch(e){error=String(e.message||e);}
+      const u=new URL(r.url||url);
+      return {variant,status:r.status,host:u.hostname,path:u.pathname,redirected:r.redirected,bytes:h.length,title,markers:{priceClass:h.includes('N6SYTe'),timeClass:h.includes('jZZ2de'),openLabel:/>[\s]*Open[\s]*</i.test(h),unusualTraffic:/unusual traffic|\/sorry\/|captcha/i.test(h),consent:/consent\.google\.com|before you continue to google/i.test(h),javascript:/enable javascript|turn on javascript|please enable javascript/i.test(h),challenge:/sgst=|sei=/.test(h)},parsed:parsed?{price:parsed.price,open:parsed.open,vsClose:parsed.vsClose,quoteTime:parsed.quoteTime}:null,error};
+    }catch(e){return {variant,error:String(e.message||e)};}
+  }));
+}
+
+export default {async fetch(req,env,ctx){const u=new URL(req.url);const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});if(!u.pathname.startsWith('/api/'))return json(404,{error:'Not found'});if(req.method!=='GET')return json(405,{error:'Method not allowed'});if(u.pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length,platform:'cloudflare-workers',quoteVersion:'google-diagnostic-v3'});try{if(u.pathname==='/api/diagnostic-google')return json(200,await diagnoseGoogle());if(u.pathname==='/api/quotes')return json(200,await getAll());if(u.pathname==='/api/asia')return json(200,await getAsia());if(u.pathname==='/api/chart'){const symbol=u.searchParams.get('symbol'),range=u.searchParams.get('range')||'1D';const stock=[...stocks,...asiaStocks].find(x=>x[0]===symbol);if(!stock||!['1D','1M'].includes(range))return json(400,{error:'Unsupported symbol or range'});return json(200,await fetchHistory(stock[0],stock[2],range));}return json(404,{error:'Not found'});}catch(e){return json(503,{error:String(e.message||e)});}}};
