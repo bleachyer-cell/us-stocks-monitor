@@ -20,32 +20,11 @@ const asiaStocks=[
   ['301308','江波龙','SHE','存储模组','中国','CNY']
 ];
 const store=new Map(),CACHE_MS=45000;
-const num=s=>Number(String(s??'').replace(/[^0-9.+-]/g,''));
-const plain=s=>String(s||'').replace(/<[^>]*>/g,'').replace(/&nbsp;|&#160;/gi,' ').trim();
 const quoteUrl=([symbol,,exchange])=>`https://www.google.com/finance/quote/${symbol}:${exchange}?hl=en`;
 const yahooSuffix={NYSE:'',NASDAQ:'',KRX:'.KS',TYO:'.T',TPE:'.TW',SHE:'.SZ',HKG:'.HK'};
 const zones={NYSE:'America/New_York',NASDAQ:'America/New_York',KRX:'Asia/Seoul',TYO:'Asia/Tokyo',TPE:'Asia/Taipei',SHE:'Asia/Shanghai',HKG:'Asia/Hong_Kong'};
 const dayKey=(ts,zone)=>new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts*1000));
 const quoteStamp=(ts,zone,currency)=>new Intl.DateTimeFormat('en-US',{timeZone:zone,month:'short',day:'numeric',hour:'numeric',minute:'2-digit',second:'2-digit',timeZoneName:'short'}).format(new Date(ts*1000))+' · '+currency;
-function googleClass(name){return new RegExp('class\\s*=\\s*(?:"[^"]*\\b'+name+'\\b[^"]*"|\\x27[^\\x27]*\\b'+name+'\\b[^\\x27]*\\x27|'+name+'(?=[\\s>]))','i');}
-function parseQuote(html,stock){
-  const [symbol,name,exchange,sector,region,currency]=stock;
-  const at=html.search(googleClass('N6SYTe'));
-  if(at<0)throw Error('Google Finance 未返回可解析的报价');
-  const block=html.slice(at,at+5000);
-  const priceMatch=block.match(/^[^>]*>([\s\S]*?)<\/div>/i);
-  const price=priceMatch?num(plain(priceMatch[1])):NaN;
-  const timeAt=block.search(googleClass('jZZ2de'));
-  const main=block.slice(0,timeAt>=0?timeAt:1400);
-  const percent=plain(main).replace(/\u2212/g,'-').match(/([-+]?\d+(?:\.\d+)?)\s*%/);
-  const closePct=percent?Number(percent[1]):NaN;
-  const tm=timeAt>=0?block.slice(timeAt).match(/^[^>]*>([\s\S]*?)<\/div>/i):null;
-  const quoteTime=tm?plain(tm[1]):'';
-  const opening=html.match(/>\s*Open\s*<\/div>\s*<div[^>]*>([\s\S]*?)<\/div>/i);
-  const open=opening?num(plain(opening[1])):NaN;
-  if(!Number.isFinite(price)||price<=0||!Number.isFinite(closePct)||Math.abs(closePct)>100||!Number.isFinite(open)||open<=0||!quoteTime||!quoteTime.includes(currency||'USD'))throw Error('Google Finance 行情字段验证失败');
-  return {symbol,name,exchange,sector,region:region||'美国',currency:currency||'USD',price,open,vsClose:Number(closePct.toFixed(2)),vsOpen:Number(((price/open-1)*100).toFixed(2)),quoteTime,source:quoteUrl(stock),provider:'Google Finance'};
-}
 function parseYahoo(payload,stock){
   const [symbol,name,exchange,sector,region,currency='USD']=stock;
   const ticker=symbol+yahooSuffix[exchange],zone=zones[exchange];
@@ -67,7 +46,6 @@ function parseYahoo(payload,stock){
   if(!Number.isFinite(computed)||Math.abs(computed)>100||(Number.isFinite(reported)&&Math.abs(computed-reported)>0.25))throw Error('Yahoo Finance 涨跌幅交叉验证失败');
   return {symbol,name,exchange,sector,region:region||'美国',currency,price,open,vsClose:Number(computed.toFixed(2)),vsOpen:Number(((price/open-1)*100).toFixed(2)),quoteTime:quoteStamp(m.regularMarketTime,zone,currency),source:'https://finance.yahoo.com/quote/'+encodeURIComponent(ticker)+'/',provider:'Yahoo Finance（备用）'};
 }
-let googleRetryAfter=0;
 const quoteHeaders={'User-Agent':'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0 Safari/537.36','Accept-Language':'en-US,en;q=0.9','Accept':'text/html,application/xhtml+xml,application/json;q=0.9,*/*;q=0.8'};
 async function fetchYahoo(stock){
   const ticker=stock[0]+yahooSuffix[stock[2]];
@@ -82,14 +60,8 @@ async function fetchYahoo(stock){
   throw error;
 }
 async function loadQuote(stock){
-  let firstError='Google Finance 暂时冷却';
-  if(Date.now()>=googleRetryAfter){
-    try{
-      const res=await fetch(quoteUrl(stock),{signal:AbortSignal.timeout(4500),headers:{...quoteHeaders,'Cookie':'CONSENT=YES+'}});
-      if(!res.ok)throw Error('Google Finance HTTP '+res.status);
-      return parseQuote(await res.text(),stock);
-    }catch(e){firstError=String(e.message||e);googleRetryAfter=Date.now()+45000;}
-  }
+  let firstError;
+  try{return await fetchGoogleQuote(stock);}catch(e){firstError=String(e.message||e);}
   try{return await fetchYahoo(stock);}catch(e){throw Error(firstError+'；'+String(e.message||e));}
 }
 async function getOne(stock){
@@ -141,11 +113,25 @@ async function googleRpcFields(stock){
   }
   return {q:frames.get('xh8wxf')?.[0]?.[0]?.[0],info:frames.get('HqGpWd')?.[0]?.[0]};
 }
-async function diagnoseRpc(){
-  return Promise.all([stocks.find(s=>s[0]==='NVDA'),stocks.find(s=>s[0]==='QQQ'),asiaStocks.find(s=>s[0]==='000660')].map(async stock=>{
-    try{const {q,info}=await googleRpcFields(stock);return {symbol:stock[0],q:Array.isArray(q)?q.slice(0,27):null,info:info?{id:info[0],identity:info[1],open:info[9],high:info[10],low:info[11]}:null};}
-    catch(e){return {symbol:stock[0],error:String(e.message||e)};}
-  }));
+async function fetchGoogleQuote(stock){
+  const [symbol,name,exchange,sector,region,currency='USD']=stock;
+  const {q,info}=await googleRpcFields(stock);
+  const zone=zones[exchange];
+  if(!Array.isArray(q)||!Array.isArray(info)||q[1]?.[0]!==symbol||q[1]?.[1]!==exchange||q[4]!==currency||q[0]!==info[0]||!zone)throw Error('Google Finance 标的或币种验证失败');
+  // q[17] is the regular-session quote timestamp, not q[11]/q[18] (extended-hours).
+  const price=q[5]?.[0],change=q[5]?.[1],reported=q[5]?.[2],prev=q[7],open=info[9],ts=q[17]?.[0];
+  if(![price,prev,open,ts].every(v=>Number.isFinite(v)&&v>0)||!Number.isFinite(reported)||!Number.isFinite(change)||!Number.isInteger(ts)||ts*1000>Date.now()+300000)throw Error('Google Finance 常规行情字段缺失');
+  const computed=(price/prev-1)*100,vsOpen=(price/open-1)*100;
+  if(Math.abs(computed)>100||Math.abs(computed-reported)>0.05||Math.abs((price-prev)-change)>Math.max(0.03,price*0.00001))throw Error('Google Finance 涨跌幅交叉验证失败');
+  const regular=q[19]?.find?.(s=>s?.[0]===1),date=regular?.[1];
+  if(!Array.isArray(date)||date.length<3)throw Error('Google Finance 缺少常规交易时段');
+  const sessionDay=[date[0],String(date[1]).padStart(2,'0'),String(date[2]).padStart(2,'0')].join('-');
+  const actualDay=new Intl.DateTimeFormat('en-CA',{timeZone:zone,year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(ts*1000));
+  const parts=Object.fromEntries(actualDay.map(p=>[p.type,p.value]));
+  if(sessionDay!==parts.year+'-'+parts.month+'-'+parts.day)throw Error('Google Finance 报价与常规交易日期不一致');
+  const low=info[11],high=info[10],tol=Math.max(0.02,price*0.00001);
+  if(Number.isFinite(low)&&Number.isFinite(high)&&low>0&&high>=low&&(price<low-tol||price>high+tol||open<low-tol||open>high+tol))throw Error('Google Finance 当日价格范围验证失败');
+  return {symbol,name,exchange,sector,region:region||'美国',currency,price,open,vsClose:Number(computed.toFixed(2)),vsOpen:Number(vsOpen.toFixed(2)),quoteTime:quoteStamp(ts,zone,currency),source:quoteUrl(stock),provider:'Google Finance'};
 }
 
-export default {async fetch(req,env,ctx){const u=new URL(req.url);const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});if(!u.pathname.startsWith('/api/'))return json(404,{error:'Not found'});if(req.method!=='GET')return json(405,{error:'Method not allowed'});if(u.pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length,platform:'cloudflare-workers',quoteVersion:'google-rpc-diagnostic-v4'});try{if(u.pathname==='/api/diagnostic-google-rpc')return json(200,await diagnoseRpc());if(u.pathname==='/api/quotes')return json(200,await getAll());if(u.pathname==='/api/asia')return json(200,await getAsia());if(u.pathname==='/api/chart'){const symbol=u.searchParams.get('symbol'),range=u.searchParams.get('range')||'1D';const stock=[...stocks,...asiaStocks].find(x=>x[0]===symbol);if(!stock||!['1D','1M'].includes(range))return json(400,{error:'Unsupported symbol or range'});return json(200,await fetchHistory(stock[0],stock[2],range));}return json(404,{error:'Not found'});}catch(e){return json(503,{error:String(e.message||e)});}}};
+export default {async fetch(req,env,ctx){const u=new URL(req.url);const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});if(!u.pathname.startsWith('/api/'))return json(404,{error:'Not found'});if(req.method!=='GET')return json(405,{error:'Method not allowed'});if(u.pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length,platform:'cloudflare-workers',quoteVersion:'google-native-v5'});try{if(u.pathname==='/api/quotes')return json(200,await getAll());if(u.pathname==='/api/asia')return json(200,await getAsia());if(u.pathname==='/api/chart'){const symbol=u.searchParams.get('symbol'),range=u.searchParams.get('range')||'1D';const stock=[...stocks,...asiaStocks].find(x=>x[0]===symbol);if(!stock||!['1D','1M'].includes(range))return json(400,{error:'Unsupported symbol or range'});return json(200,await fetchHistory(stock[0],stock[2],range));}return json(404,{error:'Not found'});}catch(e){return json(503,{error:String(e.message||e)});}}};
