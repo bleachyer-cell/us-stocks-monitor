@@ -126,19 +126,26 @@ async function getAsia(){
 }
 
 
-async function diagnoseGoogle(){
-  const stock=stocks.find(s=>s[0]==='NVDA'),base=quoteUrl(stock);
-  const variants=[['current',base],['locale',base+'&gl=us'],['legacy',base+'&gl=us&window=1D'],['google finance host','https://finance.google.com/finance/quote/NVDA:NASDAQ?hl=en']];
-  return await Promise.all(variants.map(async ([variant,url])=>{
-    try{
-      const r=await fetch(url,{headers:{...quoteHeaders,'Cookie':'CONSENT=YES+'},signal:AbortSignal.timeout(6000)});
-      const h=await r.text(),title=plain(h.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1]||'').slice(0,150);
-      let parsed,error;
-      try{parsed=parseQuote(h,stock);}catch(e){error=String(e.message||e);}
-      const u=new URL(r.url||url);
-      return {variant,status:r.status,host:u.hostname,path:u.pathname,redirected:r.redirected,bytes:h.length,title,markers:{priceClass:h.includes('N6SYTe'),timeClass:h.includes('jZZ2de'),openLabel:/>[\s]*Open[\s]*</i.test(h),unusualTraffic:/unusual traffic|\/sorry\/|captcha/i.test(h),consent:/consent\.google\.com|before you continue to google/i.test(h),javascript:/enable javascript|turn on javascript|please enable javascript/i.test(h),challenge:/sgst=|sei=/.test(h)},parsed:parsed?{price:parsed.price,open:parsed.open,vsClose:parsed.vsClose,quoteTime:parsed.quoteTime}:null,error};
-    }catch(e){return {variant,error:String(e.message||e)};}
+
+async function googleRpcFields(stock){
+  const [symbol,,exchange]=stock,tuple=[null,[symbol,exchange]];
+  const reqs=[['xh8wxf',[[tuple],1]],['HqGpWd',[[tuple]]]];
+  const body='f.req='+encodeURIComponent(JSON.stringify([reqs.map(([id,args],i)=>[id,JSON.stringify(args),null,String(i+1)])]));
+  const url='https://www.google.com/finance/_/GoogleFinanceUi/data/batchexecute?rpcids=xh8wxf,HqGpWd&source-path=/finance/quote/'+encodeURIComponent(symbol+':'+exchange)+'&hl=en&gl=us&rt=c';
+  const res=await fetch(url,{method:'POST',headers:{...quoteHeaders,'Content-Type':'application/x-www-form-urlencoded;charset=UTF-8','Cookie':'CONSENT=YES+'},body,signal:AbortSignal.timeout(6000)});
+  if(!res.ok||new URL(res.url||url).pathname!=='/finance/_/GoogleFinanceUi/data/batchexecute')throw Error('Google RPC HTTP '+res.status+' 或非数据响应');
+  const frames=new Map();
+  for(const line of (await res.text()).split('\n')){
+    if(!line.trim().startsWith('[['))continue;
+    try{for(const frame of JSON.parse(line)){if(frame?.[0]==='wrb.fr'&&typeof frame[2]==='string')frames.set(frame[1],JSON.parse(frame[2]));}}catch{}
+  }
+  return {q:frames.get('xh8wxf')?.[0]?.[0]?.[0],info:frames.get('HqGpWd')?.[0]?.[0]};
+}
+async function diagnoseRpc(){
+  return Promise.all([stocks.find(s=>s[0]==='NVDA'),stocks.find(s=>s[0]==='QQQ'),asiaStocks.find(s=>s[0]==='000660')].map(async stock=>{
+    try{const {q,info}=await googleRpcFields(stock);return {symbol:stock[0],q:Array.isArray(q)?q.slice(0,27):null,info:info?{id:info[0],identity:info[1],open:info[9],high:info[10],low:info[11]}:null};}
+    catch(e){return {symbol:stock[0],error:String(e.message||e)};}
   }));
 }
 
-export default {async fetch(req,env,ctx){const u=new URL(req.url);const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});if(!u.pathname.startsWith('/api/'))return json(404,{error:'Not found'});if(req.method!=='GET')return json(405,{error:'Method not allowed'});if(u.pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length,platform:'cloudflare-workers',quoteVersion:'google-diagnostic-v3'});try{if(u.pathname==='/api/diagnostic-google')return json(200,await diagnoseGoogle());if(u.pathname==='/api/quotes')return json(200,await getAll());if(u.pathname==='/api/asia')return json(200,await getAsia());if(u.pathname==='/api/chart'){const symbol=u.searchParams.get('symbol'),range=u.searchParams.get('range')||'1D';const stock=[...stocks,...asiaStocks].find(x=>x[0]===symbol);if(!stock||!['1D','1M'].includes(range))return json(400,{error:'Unsupported symbol or range'});return json(200,await fetchHistory(stock[0],stock[2],range));}return json(404,{error:'Not found'});}catch(e){return json(503,{error:String(e.message||e)});}}};
+export default {async fetch(req,env,ctx){const u=new URL(req.url);const json=(status,data)=>new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json; charset=utf-8','cache-control':'no-store','x-content-type-options':'nosniff'}});if(!u.pathname.startsWith('/api/'))return json(404,{error:'Not found'});if(req.method!=='GET')return json(405,{error:'Method not allowed'});if(u.pathname==='/api/health')return json(200,{ok:true,count:stocks.length+asiaStocks.length,usCount:stocks.length,asiaCount:asiaStocks.length,platform:'cloudflare-workers',quoteVersion:'google-rpc-diagnostic-v4'});try{if(u.pathname==='/api/diagnostic-google-rpc')return json(200,await diagnoseRpc());if(u.pathname==='/api/quotes')return json(200,await getAll());if(u.pathname==='/api/asia')return json(200,await getAsia());if(u.pathname==='/api/chart'){const symbol=u.searchParams.get('symbol'),range=u.searchParams.get('range')||'1D';const stock=[...stocks,...asiaStocks].find(x=>x[0]===symbol);if(!stock||!['1D','1M'].includes(range))return json(400,{error:'Unsupported symbol or range'});return json(200,await fetchHistory(stock[0],stock[2],range));}return json(404,{error:'Not found'});}catch(e){return json(503,{error:String(e.message||e)});}}};
